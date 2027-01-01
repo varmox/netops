@@ -48,6 +48,11 @@ REGISTRY: list[Feature] = [
             nav={"route": "/posture", "label": "Posture", "icon": "world"}),
     Feature("honeypot", "Honeypot", "Fake Telnet/SMB/RDP/ADB services; any LAN connection alerts.", "active",
             env="HONEYPOT_ENABLED", nav={"route": "/posture", "label": "Posture", "icon": "bug"}),
+    Feature("threats", "Threat intel on flows",
+            "Router flow records checked against abuse.ch Feodo (botnet C2) and Spamhaus DROP, plus spam-bot, "
+            "worm-scan, miner and fan-out rules. Needs Traffic Flow on the router and the `flows` compose profile.",
+            "watch", default=False, env="THREATS_ENABLED",
+            nav={"route": "/security", "label": "Security", "icon": "shield"}),
     Feature("hibp", "Have I Been Pwned", "Breach check for stored credentials (keyless) and emails (needs a HIBP API key).",
             "watch", default=False, nav={"route": "/posture", "label": "Posture", "icon": "shield"}),
     Feature("credcheck", "Default-password audit", "Checks your devices for factory logins (LAN-only, opt-in).",

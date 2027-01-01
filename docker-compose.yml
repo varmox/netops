@@ -72,10 +72,20 @@ services:
       REPORT_DAY: ${REPORT_DAY:-0}
       REPORT_TIME: ${REPORT_TIME:-08:00}
       COMPLIANCE_DIR: /data/compliance
+      # Threat intel on flows (feature "threats", profile "flows"): which LAN ranges are judged, which hosts never
+      # are, and which exporter IPs are trusted (blank = the MikroTik routers in the inventory).
+      THREAT_CLIENT_NETS: ${THREAT_CLIENT_NETS:-192.168.0.0/16,10.0.0.0/8,172.16.0.0/12}
+      THREAT_IGNORE_CLIENTS: ${THREAT_IGNORE_CLIENTS:-}
+      THREAT_EXPORTERS: ${THREAT_EXPORTERS:-}
+      THREATS_ENABLED: ${THREATS_ENABLED:-false}
+      THREAT_WORM_HOSTS_PER_MIN: ${THREAT_WORM_HOSTS_PER_MIN:-20}
+      THREAT_FANOUT_HOSTS_PER_MIN: ${THREAT_FANOUT_HOSTS_PER_MIN:-1500}
+      THREAT_FEED_HOURS: ${THREAT_FEED_HOURS:-24}
     volumes:
       - ./config:/config:ro
       - ./secrets:/secrets:ro
       - ./data:/data
+      - flows:/flows:ro
 
   ntfy:
     <<: [*restart, *hardened]
@@ -167,6 +177,36 @@ services:
       - ./data/backups:/home/backup/backups:ro
       - ./data/inbox:/home/backup/inbox
 
+  # Flow collector for the threat-intel feature: docker compose --profile flows up -d
+  # Receives IPFIX / NetFlow v9 from the router (MikroTik: /ip traffic-flow, see docs/FEATURES.md) on UDP 2055 and
+  # writes JSON lines the backend follows. Metadata only (addresses, ports, bytes), no payload.
+  goflow2:
+    <<: [*restart, *hardened]
+    profiles: [flows]
+    image: netsampler/goflow2:v2.2.1@sha256:bc7aafd6d724cd0a21b17b3c67f22d514c431021c3531914d964bef8cdd79dbb
+    mem_limit: 128m
+    user: "0:0"   # owns the flows volume; no capabilities, so root here can't do more than write it
+    command:
+      - -listen=netflow://:2055
+      - -format=json
+      - -transport=file
+      - -transport.file=/flows/flows.jsonl
+    ports: ["2055:2055/udp"]
+    volumes:
+      - flows:/flows
+
+  # Keeps flows.jsonl small: the backend only needs the tail and nothing is kept for later (privacy).
+  flow-rotate:
+    <<: [*restart, *hardened]
+    profiles: [flows]
+    image: alpine:3.22
+    mem_limit: 16m
+    user: "0:0"   # truncates goflow2's root-owned file
+    network_mode: none
+    entrypoint: ["sh", "-c", "while sleep 300; do f=/flows/flows.jsonl; [ $$(stat -c %s $$f 2>/dev/null || echo 0) -gt 100000000 ] && : > $$f; done"]
+    volumes:
+      - flows:/flows
+
   # Lab Linux host to try the SSH-update and Trivy providers (docker compose --profile lab up -d).
   # It talks to this machine's Docker through the socket, so Trivy scans the images running here.
   lab-linux:
@@ -197,6 +237,7 @@ services:
       - adguard-conf:/opt/adguardhome/conf
 
 volumes:
+  flows:
   ntfy-cache:
   prometheus-data:
   grafana-data:

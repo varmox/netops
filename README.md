@@ -47,7 +47,7 @@ Details: [security model](docs/SECURITY-MODEL.md) · [hardening](docs/HARDENING.
 | [Hardening](docs/HARDENING.md) | Host and container baselines mapped to DISA STIG, CIS, NIST |
 | [Security model](docs/SECURITY-MODEL.md) | Threat model, authentication, vault, update chain |
 | [Devices](docs/DEVICES.md) | Supported device types and what NetOps can do with each |
-| [Features](docs/FEATURES.md) | DNS filtering, certificates, end-of-life, exposure, honeypot, timeline, more |
+| [Features](docs/FEATURES.md) | DNS filtering, certificates, end-of-life, exposure, honeypot, timeline, threat intel on flows, more |
 | [Roadmap](docs/ROADMAP.md) | Phases to v1.0 |
 | [Operations](docs/OPERATIONS.md) | The reference deployment (day-to-day commands) |
 

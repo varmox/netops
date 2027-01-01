@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from . import (alerts, auth, backups, certs, db, exposure, features, features_api, honeypot, inventory, jobs,
-               lifecycle, metrics, netmap, report, security, security_api, settings, state, vault)
+               lifecycle, metrics, netmap, report, security, security_api, settings, state, threatintel, vault)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -24,7 +24,8 @@ async def lifespan(_app: FastAPI):
     tasks = [asyncio.create_task(jobs.watcher()), asyncio.create_task(jobs.backup_scheduler()),
              asyncio.create_task(security.scheduler()), asyncio.create_task(certs.scheduler()),
              asyncio.create_task(lifecycle.scheduler()), asyncio.create_task(exposure.scheduler()),
-             asyncio.create_task(report.scheduler()), asyncio.create_task(netmap.scheduler())]
+             asyncio.create_task(report.scheduler()), asyncio.create_task(netmap.scheduler()),
+             asyncio.create_task(threatintel.scheduler())]
     yield
     for t in tasks:
         t.cancel()

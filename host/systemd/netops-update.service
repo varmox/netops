@@ -1,0 +1,17 @@
+# Runs host/netops-update.sh: signed images only, health check, automatic rollback.
+# Adjust User= and the paths if NetOps lives somewhere other than /opt/netops.
+[Unit]
+Description=NetOps image update (signed images only)
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=netops
+Group=docker
+WorkingDirectory=/opt/netops
+ExecStart=/opt/netops/host/netops-update.sh
+TimeoutStartSec=20min
+NoNewPrivileges=yes
+PrivateTmp=yes

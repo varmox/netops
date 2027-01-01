@@ -56,6 +56,19 @@ docker buildx imagetools inspect ghcr.io/varmox/netops-backend:latest --format '
 Run `host/netops-update.sh` on the host. It verifies the signatures, pins the digests, health-checks the new
 containers and rolls back if they are unhealthy. Its header describes each step and how to run it.
 
+Weekly, automatically (Tuesday morning, after the Monday rebuild):
+
+```bash
+sudo cp host/systemd/netops-update.{service,timer} /etc/systemd/system/
+# different user or path than netops and /opt/netops? sudo systemctl edit netops-update.service
+sudo systemctl daemon-reload && sudo systemctl enable --now netops-update.timer
+systemctl list-timers netops-update.timer     # next run
+journalctl -u netops-update                   # what it did
+```
+
+The updater needs `COMPOSE_FILE` in `.env` to include `docker-compose.images.yml`, and `COMPOSE_PROFILES`
+for any profiles you run (for example `flows,mktxp`), so plain `docker compose` commands see the same stack.
+
 ## Building locally
 
 `docker compose build` still builds all images from source. It tags them with the GHCR names, so the local

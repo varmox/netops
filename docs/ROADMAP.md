@@ -25,7 +25,7 @@ Tests: `backend/tests/test_auth_vault.py` (45 checks); browser E2E with a virtua
 - [ ] Network segmentation between containers; sftp container hardening.
 - [x] Host: Ansible playbook for Ubuntu Server 24.04 (DISA STIG via SSG remediation + CIS report), OpenSCAP report written for the UI. See `host/ansible`.
 - [ ] Encrypted backups (restic) to an external, LUKS-encrypted disk; restore tested.
-- [ ] Supply chain: GitHub Actions multi-arch build (arm64/amd64), Trivy gate, cosign signing, GHCR;
+- [x] Supply chain: GitHub Actions multi-arch build (arm64/amd64), Trivy gate, cosign signing, GHCR;
       weekly rebuild; on-box updater that verifies signatures, health-checks and rolls back.
 - [x] Remove Harbor and Grafana from the default stack (optional add-ons).
 

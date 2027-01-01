@@ -2,7 +2,7 @@
 
 ## Hardware
 
-- Raspberry Pi 5, **8 GB** (4 GB works without the optional Grafana/Harbor add-ons)
+- Raspberry Pi 5, **8 GB** (4 GB works without the optional Grafana add-on)
 - Official 27 W power supply, active cooler
 - Boot from an **NVMe SSD** (M.2 HAT) or a high-endurance microSD card
 - **External USB disk** for backups (LUKS-encrypted)

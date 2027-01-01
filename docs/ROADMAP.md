@@ -27,7 +27,7 @@ Tests: `backend/tests/test_auth_vault.py` (45 checks); browser E2E with a virtua
 - [ ] Encrypted backups (restic) to an external, LUKS-encrypted disk; restore tested.
 - [ ] Supply chain: GitHub Actions multi-arch build (arm64/amd64), Trivy gate, cosign signing, GHCR;
       weekly rebuild; on-box updater that verifies signatures, health-checks and rolls back.
-- [ ] Remove Harbor and Grafana from the default stack (optional add-ons).
+- [x] Remove Harbor and Grafana from the default stack (optional add-ons).
 
 ## Phase 2 — Discovery and network map
 

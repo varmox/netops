@@ -21,6 +21,8 @@ services:
     mem_limit: 96m
     cap_add: [NET_BIND_SERVICE, CHOWN, SETUID, SETGID]   # nginx master binds 80/443 then drops to the nginx user
     tmpfs: ["/tmp:size=16m", "/var/cache/nginx:size=32m", "/var/run:size=1m"]
+    # Signed images from CI (see docs/SUPPLY-CHAIN.md); `docker compose build` still builds them locally.
+    image: ${NETOPS_WEB_IMAGE:-ghcr.io/varmox/netops-web:latest}
     build: ./frontend
     ports: ["80:80", "443:443"]
     environment:
@@ -30,12 +32,19 @@ services:
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - ./certs:/etc/nginx/certs
-    depends_on: [backend, grafana, ntfy]
+    depends_on: [backend, ntfy]
 
   backend:
     <<: [*restart, *hardened]
     mem_limit: 768m
+    image: ${NETOPS_BACKEND_IMAGE:-ghcr.io/varmox/netops-backend:latest}
     build: ./backend
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     environment:
       TZ: ${TZ:-UTC}
       NETOPS_HOSTNAME: ${NETOPS_HOSTNAME:-netops.lan}     # passkeys work only on this host name (or localhost)
@@ -91,14 +100,19 @@ services:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
 
+  # Optional add-on (docker compose --profile grafana up -d): prebuilt dashboards and the Grafana alert rules.
+  # The web UI's own Metrics page reads Prometheus directly and works without it.
   grafana:
     <<: *restart
+    profiles: [grafana]
     image: grafana/grafana:13.3.1
+    # Checked here, not with ${VAR:?}: that would make compose refuse the whole file when the add-on is off.
+    entrypoint: ["sh", "-c", "[ -n \"$$GF_SECURITY_ADMIN_PASSWORD\" ] || { echo 'set GRAFANA_ADMIN_PASSWORD in .env' >&2; exit 1; }; exec /run.sh"]
     environment:
       TZ: ${TZ:-UTC}
       GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
       GF_SECURITY_ALLOW_EMBEDDING: "true"
       # Everyone who got past the web UI login may look at dashboards; changes need the Grafana admin.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
@@ -132,11 +146,12 @@ services:
 
   # Detailed MikroTik metrics through the RouterOS API. Needs the read-only "mktxp" router user and
   # mktxp/mktxp.conf (see README), so it only starts with: docker compose --profile mktxp up -d
-  # Our own build (images/mktxp, pushed to the internal Harbor by images/build.sh mktxp).
+  # Our own build of images/mktxp: built by CI (docs/SUPPLY-CHAIN.md), or locally with docker compose build.
   mktxp:
     <<: [*restart, *hardened]
     mem_limit: 128m
-    image: ${REGISTRY:-localhost:8880}/netops/mktxp:2.1.0
+    image: ${NETOPS_MKTXP_IMAGE:-ghcr.io/varmox/netops-mktxp:2.1.0}
+    build: ./images/mktxp
     profiles: [mktxp]
     volumes:
       - ./mktxp:/etc/mktxp

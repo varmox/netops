@@ -4,14 +4,8 @@ secrets/*
 mktxp/mktxp.conf
 sftp/keys/*.pub
 certs/*
-harbor/harbor/
-harbor/data/
-harbor/.db_password
-harbor/md5sum
-harbor/*.tgz
-# runtime data: backups, findings, session secret, vault, certificates, Harbor
+# runtime data: backups, findings, session secret, vault, certificates
 data/
-harbor/data/
 certs/*
 !certs/.gitkeep
 secrets/*
@@ -24,3 +18,6 @@ __pycache__/
 
 # Local inventory (copy of config/devices.example.yml)
 config/devices.yml
+
+# Old local Harbor install (no longer used; holds its own passwords): never commit
+harbor/

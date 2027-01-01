@@ -8,8 +8,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from . import (alerts, auth, backups, certs, db, exposure, features, features_api, honeypot, inventory, jobs,
-               lifecycle, metrics, netmap, report, security, security_api, settings, state, threatintel, vault)
+from . import (alerts, auth, backups, certs, db, discovered, exposure, features, features_api, honeypot, inventory, jobs,
+               lifecycle, metrics, netmap, oui, report, security, security_api, settings, state, threatintel, vault)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -25,7 +25,8 @@ async def lifespan(_app: FastAPI):
              asyncio.create_task(security.scheduler()), asyncio.create_task(certs.scheduler()),
              asyncio.create_task(lifecycle.scheduler()), asyncio.create_task(exposure.scheduler()),
              asyncio.create_task(report.scheduler()), asyncio.create_task(netmap.scheduler()),
-             asyncio.create_task(threatintel.scheduler())]
+             asyncio.create_task(threatintel.scheduler()), asyncio.create_task(oui.scheduler()),
+             asyncio.create_task(discovered.scheduler())]
     yield
     for t in tasks:
         t.cancel()
@@ -37,6 +38,7 @@ app.include_router(vault.router)
 app.include_router(metrics.router)
 app.include_router(security_api.router)
 app.include_router(features_api.router)
+app.include_router(discovered.router)
 
 
 # Writes need the X-NetOps header (a cross-site form or image can't set it: CSRF protection on top of the

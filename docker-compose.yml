@@ -207,6 +207,25 @@ services:
     volumes:
       - flows:/flows
 
+  # Passive discovery (mDNS/SSDP): host networking because multicast doesn't reach Docker bridges.
+  # Start with: docker compose --profile discovery up -d. Writes ./data/discovery/passive.json (uid 10001 must be able to write it).
+  discovery:
+    <<: [*restart, *hardened]
+    profiles: [discovery]
+    image: ${NETOPS_BACKEND_IMAGE:-ghcr.io/varmox/netops-backend:latest}
+    build: ./backend
+    command: ["python", "-m", "app.sniffer"]
+    network_mode: host
+    user: "10001:10001"
+    mem_limit: 96m
+    environment:
+      TZ: ${TZ:-UTC}
+      DISCOVERY_INTERVAL: ${DISCOVERY_INTERVAL:-300}
+      DISCOVERY_IFACE_IP: ${DISCOVERY_IFACE_IP:-}          # LAN interface address to join multicast on (blank = any)
+      DISCOVERY_OUT: /out/passive.json
+    volumes:
+      - ./data/discovery:/out
+
   # Lab Linux host to try the SSH-update and Trivy providers (docker compose --profile lab up -d).
   # It talks to this machine's Docker through the socket, so Trivy scans the images running here.
   lab-linux:

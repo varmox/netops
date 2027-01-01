@@ -19,7 +19,7 @@ import time
 
 import httpx
 
-from . import inventory, settings, state
+from . import inventory, oui, settings, state
 
 log = logging.getLogger("netops.netmap")
 
@@ -29,16 +29,6 @@ TRAFFIC = DIR / "traffic.json"
 PROM = os.environ.get("PROMETHEUS_URL", "http://prometheus:9090")
 RFC1918 = re.compile(r"^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)")
 MAX_EDGES = 60
-
-# Small OUI → vendor table for labelling unknown devices (first 3 MAC octets, upper-case, no separators).
-OUI = {
-    "F0272D": "Apple", "A4B197": "Apple", "DCA632": "Raspberry Pi", "B827EB": "Raspberry Pi",
-    "E45F01": "Raspberry Pi", "2CF05D": "MikroTik", "4C5E0C": "MikroTik", "48A98A": "MikroTik",
-    "001599": "Sonos", "347E5C": "Sonos", "B8E937": "Sonos", "FC65DE": "Amazon", "44650D": "Amazon",
-    "1C53F9": "Samsung", "D0176A": "Samsung", "A0C9A0": "Murata", "F0EF86": "Google", "D4F547": "Google",
-    "3C5AB4": "Google", "DCA4CA": "Apple", "001788": "Philips Hue", "00178E": "Philips", "E0286D": "AVM",
-    "244CE3": "Amazon", "B0A737": "Roku", "CC9EA2": "LG", "00E04C": "Realtek", "DC4427": "LG",
-}
 
 
 async def _prom_leases() -> list[dict]:
@@ -83,7 +73,9 @@ async def _router_topology() -> tuple[dict, dict, str | None]:
 
 
 def _vendor(mac: str) -> str:
-    return OUI.get(mac.replace(":", "").replace("-", "").upper()[:6], "")
+    if oui.is_random(mac):
+        return "Private MAC (randomized)"
+    return oui.vendor(mac)
 
 
 def load() -> dict:

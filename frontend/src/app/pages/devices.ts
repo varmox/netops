@@ -6,8 +6,10 @@ import { RouterLink } from '@angular/router';
 import { ClarityModule, ClrDatagridComparatorInterface, ClrDatagridFilterInterface } from '@clr/angular';
 import { Subject, firstValueFrom, switchMap } from 'rxjs';
 import { Api, Device, DeviceSpec, Status } from '../api';
+import { FeaturesService } from '../features';
 import { AgoPipe, StatusLabel, mergeById, refreshTicks } from '../ui';
 import { VaultService } from '../vault';
+import { DiscoveredDevices } from './discovered';
 
 const SEVERITY: Record<Status, number> = { down: 0, degraded: 1, unknown: 2, up: 3 };
 const STATUSES: Status[] = ['down', 'degraded', 'up', 'unknown'];
@@ -66,7 +68,7 @@ export class StatusFilter implements ClrDatagridFilterInterface<Device> {
 
 @Component({
   selector: 'app-devices',
-  imports: [ClarityModule, FormsModule, RouterLink, StatusLabel, StatusFilter, AgoPipe, KeyValuePipe],
+  imports: [ClarityModule, FormsModule, RouterLink, StatusLabel, StatusFilter, AgoPipe, KeyValuePipe, DiscoveredDevices],
   template: `
     <div class="page-head">
       <h2>Devices</h2>
@@ -190,6 +192,11 @@ export class StatusFilter implements ClrDatagridFilterInterface<Device> {
         </clr-dg-pagination>
       </clr-dg-footer>
     </clr-datagrid>
+
+    <!-- Devices seen on the network but not (necessarily) in the inventory -->
+    @if (features.enabled('discovery')) {
+      <app-discovered-devices />
+    }
 
     <!-- Add / edit a managed device -->
     <clr-modal [(clrModalOpen)]="formOpen" [clrModalClosable]="!saving()" clrModalSize="lg">
@@ -360,6 +367,7 @@ export class StatusFilter implements ClrDatagridFilterInterface<Device> {
 })
 export class DevicesPage implements OnInit {
   private api = inject(Api);
+  protected features = inject(FeaturesService);
   private destroyRef = inject(DestroyRef);
   private ticks = refreshTicks();
   protected devices = signal<Device[]>([]);

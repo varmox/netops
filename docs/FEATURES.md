@@ -152,6 +152,47 @@ flows seen, last flow) is at `GET /api/security/threats`.
 Tests: `backend/tests/test_threatintel.py` (38 checks, pure logic, no network). Run with
 `docker compose exec -T backend python - < backend/tests/test_threatintel.py`.
 
+## Discovery & classification (phase 2)
+
+Devices → **Discovered** lists every device seen on the LAN, managed or not. Each one shows a vendor, a category
+(phone, tablet, computer, server, NAS, TV / streaming, speaker, camera, printer, network gear, smart home, IoT,
+game console, wearable), a confidence and the reasons behind it. You can set the category by hand; that wins.
+
+- **Sources.** The sources, merged per MAC (or per IP when the MAC isn't known):
+  - the network map (DHCP leases via mktxp, the router's ARP and bridge tables, the inventory)
+  - the last nmap scan's open ports
+  - the passive agent's mDNS and UPnP data (below)
+- **Vendor.** The full Wireshark `manuf` database (about 59,000 prefixes, including /28 and /36 blocks), downloaded
+  to `data/oui/manuf` and refreshed every 30 days. Without it a small built-in table is used. Randomized
+  ("private") MACs have no vendor; they are labelled as such.
+- **Classification.** Rules in `backend/app/classify.py` vote for a category:
+  - mDNS service types and TXT models, e.g. an Apple TV or HomePod model, Google Cast, IPP
+  - UPnP device types and servers, e.g. a Sonos zone player, Roku, webOS, Synology
+  - ports, e.g. 62078 iPhone, 9100 printer, 554 camera
+  - host names
+  - the vendor, which counts for little on its own
+
+  **high** needs strong evidence well ahead of the runner-up; **low** usually means a vendor or a name alone.
+- **New-device alerts.** A MAC that was never seen before pushes one ntfy alert with the guess and why. The
+  first run only records a baseline. At most 5 alerts go out per refresh. Turn them off with
+  `DISCOVERY_NEW_DEVICE_ALERTS=false`. Phones that rotate their private MAC can show up again as new.
+- **The agent.** mDNS and UPnP are multicast, which doesn't reach Docker's bridge network, so a small agent runs
+  with host networking: `docker compose --profile discovery up -d`. It is the backend image running
+  `python -m app.sniffer`, non-root, with a read-only filesystem and no capabilities.
+  - Every `DISCOVERY_INTERVAL` seconds it asks for mDNS services and sends an SSDP search.
+  - It listens to announcements all the time and writes `data/discovery/passive.json`.
+  - It only records private IPv4 senders.
+  - It fetches a UPnP description only from the device that announced it, over plain HTTP, with no
+    redirects, at most 64 KB and no DTDs.
+  - Set `DISCOVERY_IFACE_IP` to the LAN address if the host's default route isn't the LAN.
+  - Create `data/discovery` owned by uid 10001 before the first start (`sudo install -d -o 10001 -g 10001
+    data/discovery`). Otherwise Docker creates it as root and the agent can't write.
+- **API.**
+  - `GET /api/discovery/devices`
+  - `POST /api/discovery/refresh`
+  - `POST /api/discovery/oui/refresh`
+  - `PUT /api/discovery/devices/{mac}/category` with `{"category": "tv"}`, or `null` for automatic
+
 ## Network map (phase 2)
 An interactive topology on the Map page: **router → physical port → device**, with an Internet node.
 Built, most-authoritative first, from the inventory, the MikroTik's DHCP leases (via mktxp in Prometheus,

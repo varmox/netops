@@ -62,6 +62,12 @@ REGISTRY: list[Feature] = [
             "view", nav={"route": "/timeline", "label": "Timeline", "icon": "clock"}),
     Feature("report", "Weekly report", "A weekly digest pushed to ntfy and shown on the dashboard.", "view",
             nav={"route": "/dashboard", "label": "Dashboard", "icon": "dashboard"}),
+    Feature("discovery", "Discovery & classification",
+            "Every device on the LAN with vendor (full OUI database) and a category (phone, TV, printer, ...) from "
+            "mDNS, UPnP, open ports and names, plus a push alert for devices never seen before. mDNS/UPnP need the "
+            "`discovery` compose profile.",
+            "watch", default=True, env="DISCOVERY_ENABLED",
+            nav={"route": "/devices", "label": "Devices", "icon": "host-group"}),
     Feature("map", "Network map", "Interactive topology: router → port → device, from leases and the router.",
             "view", default=False, nav={"route": "/map", "label": "Map", "icon": "network-globe"}),
     Feature("wifi", "RF optimizer", "Live Wi-Fi radios and clients, channel/width and signal analysis.",

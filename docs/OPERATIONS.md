@@ -2,19 +2,20 @@
 
 A self-hosted control center for the home network:
 
-- **Web UI** (Angular 21 + Clarity 18): HTTPS on 443 with a vSphere-style login page. Every device with live status, an advanced datagrid, config history with diffs, alerts, settings and embedded Grafana.
+- **Web UI** (Angular 21 + Clarity 18): HTTPS on 443 with a vSphere-style login page. Every device with live status, an advanced datagrid, config history with diffs, alerts, settings and, with the optional Grafana add-on, embedded dashboards.
 - **Watcher**: pings, TCP and HTTP checks every minute. Alerts when a device goes down, comes back or degrades.
 - **Config backups**: daily, versioned (a new version only when something changed), with diffs in the UI.
   - MikroTik: `/export` over SSH, optionally a binary backup too
   - Zyxel: snapshot via its web API, with passwords redacted
-- **Grafana + Prometheus**: device latency, internet reachability, backup age, MikroTik details (mktxp) and the Docker host.
+- **Prometheus + Metrics page**: device latency, internet reachability, backup age, MikroTik details (mktxp) and the Docker host.
+- **Grafana** (optional add-on, `docker compose --profile grafana up -d`): prebuilt dashboards and the Grafana alert rules.
 - **ntfy**: every alert in the web UI (live) and on your phone.
 - **SFTP**: read-only access to all stored configs, plus an inbox for uploads (for example the Zyxel's official backup file).
 
 ```
 browser ──► :443 nginx (session) ┬─ /          web UI + login page   (:80 redirects to :443)
                                 ├─ /api/      backend (FastAPI) ── checks, backups ──► MikroTik, Zyxel, devices
-                                ├─ /grafana/  Grafana ◄── Prometheus ◄── backend /metrics, blackbox, mktxp, node-exporter
+                                ├─ /grafana/  Grafana (optional add-on) ◄── Prometheus ◄── backend /metrics, blackbox, mktxp, node-exporter
                                 └─ /ntfy/     ntfy (live alerts)
 phone   ──► :8090 ntfy
 sftp    ──► :2222 backups (read-only) + inbox
@@ -31,7 +32,7 @@ sftp    ──► :2222 backups (read-only) + inbox
 | `data/inbox/` | SFTP uploads |
 | `backend/` | FastAPI app: `jobs.py` (watcher + backups), `collectors/` (mikrotik, zyxel) |
 | `frontend/` | Angular 21 + Clarity 18 app, served by nginx |
-| `grafana/` | provisioned datasource, dashboards and alert rules |
+| `grafana/` | provisioned datasource, dashboards and alert rules (optional Grafana add-on) |
 
 ## Install on the mini PC
 
@@ -84,21 +85,13 @@ Then `cp mktxp/mktxp.conf.example mktxp/mktxp.conf`, set the password, and run
   After adding or removing a key in `sftp/keys/`, run `docker compose up -d --force-recreate sftp`: the image only
   reads keys when the container is created, not on a restart.
 - **API docs:** `https://<host>/api/docs` (after logging in).
-- **Update:** `git pull && docker compose up -d --build`.
+- **Update:** `host/netops-update.sh` (signed images from CI, see [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md)); from source: `git pull && docker compose up -d --build`.
 
-## Internal registry (Harbor) and self-built images
+## Images
 
-- `harbor/install.sh`: installs Harbor (official online installer, md5-verified; Sigstore signatures are
-  published too) with HTTP on `HARBOR_PORT` (8880) for the Docker host itself, data in `harbor/data`, built-in
-  Trivy. Stable Harbor images are amd64-only; on an ARM Mac they run under emulation.
-- `harbor/setup-project.sh`: private project `netops` with *scan on push* and *prevent vulnerable images*
-  (no pulls of unscanned images or images with critical CVEs), plus a push/pull-only robot account whose
-  credentials go into `.env` (single-quoted: the name contains `$`).
-- `images/build.sh <name>`: builds `images/<name>` (no attestation manifests), pushes `<version>`, waits for
-  Harbor's scan, fails on critical findings, then pushes `<version>-<date>` for rollback.
-- `images/mktxp`: mktxp from its PyPI release on `python:3.14-alpine`, `apk upgrade`, pip removed at runtime,
-  non-root. Raise `images/mktxp/VERSION` and rebuild for new releases. Build on the host that runs it
-  (the image is built for that machine's architecture).
+The web, backend and mktxp images are built, scanned and signed in GitHub Actions and published to GHCR.
+How they are built, verified and updated on the box: [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md).
+`docker compose build` still builds them locally. mktxp's version is set in `images/mktxp/VERSION`.
 
 ## Security
 
@@ -141,12 +134,13 @@ sudo usermod -aG docker netops        # only with docker: true (Trivy + containe
 | Source | When |
 |---|---|
 | Backend | device down, degraded or back up · backup failed · config changed (+/- lines) |
-| Grafana | internet down (2 min) · backup older than 48 h · MikroTik CPU > 80 % or temperature > 80 °C (10 min) |
+| Grafana (optional add-on, `--profile grafana`) | internet down (2 min) · backup older than 48 h · MikroTik CPU > 80 % or temperature > 80 °C (10 min) |
 
-Grafana sends its alerts to `backend /api/hooks/grafana`, which turns each one into a readable ntfy message.
+These Grafana rules only exist when the add-on runs. With it, Grafana sends them to `backend /api/hooks/grafana`,
+which turns each one into a readable ntfy message.
 
 **Which devices page you.** A device going down only pushes a notification when it's worth waking up for. By
-default only infrastructure (`protected: true` — router, modem, the box, Harbor) alerts; consumer gear like a
+default only infrastructure (`protected: true` — router, modem, the box) alerts; consumer gear like a
 TV or a phone is tracked for uptime but stays silent. Override per device in `config/devices.yml`: `alert: true`
 forces paging on anything, `alert: false` mutes an infrastructure device.
 
@@ -158,7 +152,7 @@ Docker Desktop VM instead of the Mac.
 
 ## Security notes
 
-- One login (from `.env`) protects the API, Grafana and the live alert stream: nginx asks the backend
+- One login (from `.env`) protects the API, Grafana (when the add-on runs) and the live alert stream: nginx asks the backend
   (`auth_request`) for every request. The session is an HttpOnly, Secure, SameSite=Strict cookie signed with
   a secret in `data/.session_secret`; deleting that file logs everyone out. Logins are limited to 10 per minute.
 - ntfy (8090) is open on the LAN. To lock it down: `auth-default-access: deny-all` in `ntfy/server.yml`, an ntfy user, and an `NTFY_TOKEN`.

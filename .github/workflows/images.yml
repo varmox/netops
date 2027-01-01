@@ -1,0 +1,133 @@
+# Builds the NetOps images for amd64 and arm64, blocks on critical vulnerabilities (Trivy), then pushes them
+# to GHCR with an SBOM and build provenance and signs them with cosign (keyless, GitHub OIDC).
+# Pull requests only build and scan. See docs/SUPPLY-CHAIN.md for verifying and updating on the box.
+name: images
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"   # weekly rebuild: picks up patched base images and OS packages
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned by digest; bump both together.
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  PLATFORMS: linux/amd64,linux/arm64
+
+jobs:
+  image:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write   # push to GHCR (not granted to pull requests from forks)
+      id-token: write   # cosign keyless signing
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: backend, context: backend }
+          - { name: web, context: frontend }
+          - { name: mktxp, context: images/mktxp }
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/netops-${{ matrix.name }}
+      PUBLISH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Image version
+        id: version
+        env:
+          CONTEXT: ${{ matrix.context }}
+        run: |
+          if [ -f "$CONTEXT/VERSION" ]; then
+            echo "value=$(tr -d ' \n' < "$CONTEXT/VERSION")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.version.outputs.value || 'none' }},enable=${{ steps.version.outputs.value != '' && github.ref == 'refs/heads/master' }}
+            type=schedule,pattern={{date 'YYYYMMDD'}}
+            type=semver,pattern={{version}}
+            type=sha,format=long
+
+      # Gate: build every platform into a local tarball and scan it before anything is pushed.
+      - name: Build for scanning
+        env:
+          CONTEXT: ${{ matrix.context }}
+          NAME: ${{ matrix.name }}
+        run: |
+          for platform in ${PLATFORMS//,/ }; do
+            arch="${platform#*/}"
+            docker buildx build --pull --platform "$platform" \
+              --cache-from "type=gha,scope=$NAME-$arch" --cache-to "type=gha,scope=$NAME-$arch,mode=max" \
+              --output "type=docker,dest=$RUNNER_TEMP/$NAME-$arch.tar" "$CONTEXT"
+          done
+
+      - name: Trivy gate (critical, fixable)
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          status=0
+          for platform in ${PLATFORMS//,/ }; do
+            arch="${platform#*/}"
+            echo "::group::$NAME $arch"
+            docker run --rm -v "$RUNNER_TEMP:/work:ro" -v trivy-cache:/root/.cache "$TRIVY_IMAGE" image \
+              --input "/work/$NAME-$arch.tar" --scanners vuln --severity CRITICAL --ignore-unfixed \
+              --exit-code 1 --no-progress --format table || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: push
+        if: env.PUBLISH == 'true'
+        with:
+          context: ${{ matrix.context }}
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+          cache-from: |
+            type=gha,scope=${{ matrix.name }}-amd64
+            type=gha,scope=${{ matrix.name }}-arm64
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: env.PUBLISH == 'true'
+
+      - name: Sign
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign sign --yes "$IMAGE@$DIGEST"
+          echo "### $IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"

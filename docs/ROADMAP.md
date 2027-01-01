@@ -52,8 +52,9 @@ Tests: `backend/tests/test_auth_vault.py` (45 checks); browser E2E with a virtua
 ## Phase 4 — Botnet detection and AI assistant
 
 - [x] DNS filtering + per-device query log via AdGuard Home (feature 1) — the input for the feeds below.
-- [ ] Threat-intel feeds: abuse.ch (Feodo, URLhaus, ThreatFox), Spamhaus DROP; matched against DNS
-      queries and flows.
+- [x] Threat-intel feeds on flows: abuse.ch Feodo, Spamhaus DROP, plus spam-bot, worm-scan, miner and fan-out
+      rules (feature `threats`).
+- [ ] URLhaus/ThreatFox (needs an abuse.ch Auth-Key) and matching against DNS queries.
 - [ ] DNS logging on the resolver; IoT behaviour baselines (new destinations, port scans, high fan-out,
       traffic at odd hours) → findings.
 - [x] Remediation for IoT: isolate to an isolated network, Wi-Fi kick, DNS-block of C2 domains (feature 2).

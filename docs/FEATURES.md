@@ -27,6 +27,7 @@ admin session plus the `X-NetOps` header.
 | 9 | Weekly report | Dashboard card | `report.py` | automatic; `REPORT_DAY` / `REPORT_TIME` |
 | 2 | Isolate / DNS-block remediation | Security actions | `remediation.py` | automatic (dry-run honours `SECURITY_DRY_RUN`) |
 | 12 | Family view | Family view | `features_api.py` | automatic |
+| — | Threat intel on flows | Security | `threatintel.py` | `THREATS_ENABLED=true` + `docker compose --profile flows up -d` |
 
 ## 1 · DNS filtering
 AdGuard Home becomes the LAN resolver (ad/tracker/malware block lists) and keeps a per-client query log.
@@ -80,6 +81,76 @@ right response to a suspect IoT device — and **block a domain** network-wide v
 ## 12 · Family view
 A plain, read-only "is everything OK?" page: a green/amber banner, how many devices are online, and a tile
 per device. No technical detail.
+
+## Threat intel on flows (phase 4)
+The router exports flow records (who talked to whom, on which port, how many bytes) to a small collector
+(`goflow2`). NetOps follows that stream and flags LAN devices that behave like infected machines. Every rule
+looks only at traffic a LAN device sends to the internet:
+
+| Kind | Severity | Fires when a LAN device |
+|------|----------|-------------------------|
+| `c2` | critical | contacts a server on the abuse.ch Feodo Tracker list (botnet command and control) |
+| `bad-network` | high | sends traffic to a network on Spamhaus DROP (hijacked or criminal networks) |
+| `smtp-out` | high | connects directly to TCP port 25 on the internet (typical spam bot) |
+| `worm-scan` | high | contacts 20 or more internet hosts on SMB, RDP, SSH, Telnet, MSSQL or VNC within 60 seconds |
+| `miner` | medium | opens TCP to a cryptocurrency mining pool (stratum) port |
+| `fanout` | low | contacts 1500 or more distinct internet hosts within 60 seconds |
+
+Hits become normal Security findings with the CVE field set to `THREAT-<KIND>` (for example `THREAT-C2`), one
+per device and kind. Repeats update the same finding. A resolved finding that shows up again is reopened and
+announced again. Findings get the existing actions (isolate, quarantine, Wi-Fi kick) and ntfy alerts with
+buttons.
+
+**Privacy:** metadata only: addresses, ports, protocol and byte counts. No payload is ever captured. The flow
+file is truncated once it grows past 100 MB (the `flow-rotate` service checks every five minutes), so nothing
+is kept for later.
+
+**Setup**
+
+1. Start the collector: `docker compose --profile flows up -d`. This runs `goflow2` (UDP 2055) and `flow-rotate`.
+2. Turn the feature on: the **Features** page, or `THREATS_ENABLED=true` in `.env`.
+3. In `.env`:
+   - `THREAT_CLIENT_NETS`: your LAN ranges, comma separated (default `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12`).
+     Only devices in these ranges are judged.
+   - `THREAT_EXPORTERS`: the router's IP, for example `192.168.88.1`. Only flows sent by these exporters are
+     used. Left blank, NetOps trusts the MikroTik routers in your inventory. If there are none either, any LAN
+     device that can reach UDP 2055 could send fake flows and raise findings against another device, and the
+     Security page warns about it.
+   - `THREAT_WORM_HOSTS_PER_MIN` (default 20), `THREAT_FANOUT_HOSTS_PER_MIN` (default 1500): rule thresholds.
+   - `THREAT_FEED_HOURS` (default 24): how often the feeds are downloaded.
+   - `THREAT_IGNORE_CLIENTS` (optional): comma-separated addresses that are never judged, for example a
+     scanner you run on purpose.
+4. Configure the router (below).
+
+**MikroTik (RouterOS 7).** These commands change the router. Review them first. Replace `192.168.88.10` with
+the NetOps host's address, and `bridge` with your LAN bridge if it has another name.
+
+```
+/ip traffic-flow set enabled=yes interfaces=bridge active-flow-timeout=1m inactive-flow-timeout=15s
+/ip traffic-flow target add dst-address=192.168.88.10 port=2055 version=ipfix
+```
+
+Export on the LAN bridge, not the WAN. On the LAN side, flow records still carry each device's own address,
+because NAT has not happened yet. On the WAN side every flow carries the router's public address, so nothing
+could be traced to a device.
+
+To undo:
+
+```
+/ip traffic-flow set enabled=no
+/ip traffic-flow target remove [find dst-address=192.168.88.10]
+```
+
+**Other routers:** anything that sends NetFlow v9 or IPFIX works. Point it at the NetOps host on UDP 2055 and
+put that router's address in `THREAT_EXPORTERS`.
+
+**Feeds:** Feodo Tracker and Spamhaus DROP need no key. NetOps downloads them once a day into `data/threats/feeds`
+and keeps the old copy if a download fails. The abuse.ch URLhaus and ThreatFox exports need a free Auth-Key since
+October 2026 and are not supported yet (planned, see the [roadmap](ROADMAP.md)). The status (feeds and their age,
+flows seen, last flow) is at `GET /api/security/threats`.
+
+Tests: `backend/tests/test_threatintel.py` (38 checks, pure logic, no network). Run with
+`docker compose exec -T backend python - < backend/tests/test_threatintel.py`.
 
 ## Network map (phase 2)
 An interactive topology on the Map page: **router → physical port → device**, with an Internet node.

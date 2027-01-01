@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from . import auth, remediation, security
+from . import auth, remediation, security, threatintel
 
 router = APIRouter(prefix="/api/security")
 _jobs: dict[str, asyncio.Task] = {}
@@ -83,6 +83,17 @@ async def sync():
 @router.post("/scan")
 async def scan():
     return {"started": _start("scan", security.scan_lan())}
+
+
+@router.get("/threats")
+async def threats():
+    """Flow threat-intel status: feeds and their age, flows seen, follower problems."""
+    return threatintel.status()
+
+
+@router.post("/threats/feeds")
+async def threat_feeds():
+    return {"started": _start("threat-feeds", threatintel.refresh_feeds())}
 
 
 @router.get("/services")

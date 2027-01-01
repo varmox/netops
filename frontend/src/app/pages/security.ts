@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -6,6 +7,7 @@ import { RouterLink } from '@angular/router';
 import { ClarityModule, ClrDatagridNumericFilterInterface, ClrDatagridStringFilterInterface } from '@clr/angular';
 import { forkJoin, switchMap } from 'rxjs';
 import { Api, Finding, Proposal, SecuritySummary } from '../api';
+import { FeaturesService } from '../features';
 import { AgoPipe, refreshTicks } from '../ui';
 
 const SEV_CLASS: Record<string, string> = {
@@ -14,6 +16,29 @@ const SEV_CLASS: Record<string, string> = {
 const STATUS_CLASS: Record<string, string> = {
   open: 'label-danger', acknowledged: 'label-warning', remediating: 'label-info', quarantined: 'label-purple', resolved: 'label-success',
 };
+const FEED_NAMES: Record<string, string> = { 'feodo.txt': 'Feodo botnet C2', 'spamhaus-drop.txt': 'Spamhaus DROP' };
+
+type Tone = 'ok' | 'warn' | 'bad';
+
+/** GET /api/security/threats (threatintel.status()). */
+interface ThreatFeed {
+  entries: number;
+  age_hours: number | null;
+  kind: string;
+}
+interface ThreatStatus {
+  running: boolean;
+  flows_file: string;
+  flows_total: number;
+  ignored_exporter: number;
+  last_flow: number | null;
+  parse_errors: number;
+  follower_error: string | null;
+  clients: string[];
+  exporters: string[];
+  warnings: string[];
+  feeds: Record<string, ThreatFeed>;
+}
 
 @Component({
   selector: 'app-security',
@@ -72,6 +97,45 @@ const STATUS_CLASS: Record<string, string> = {
           </div></div>
         </div>
       </div>
+    }
+
+    @if (features.enabled('threats')) {
+      @if (threats(); as t) {
+        @let st = threatState(t);
+        <div class="card threat">
+          <div class="card-block">
+            <div class="threat-head">
+              <span class="threat-title">Threat intel on flows</span>
+              <button class="btn btn-sm btn-outline" (click)="refreshFeeds()">
+                <cds-icon shape="refresh"></cds-icon> Refresh feeds
+              </button>
+            </div>
+            <div class="threat-line">
+              <span [class]="'status tone-' + st.tone"><span class="dot" aria-hidden="true"></span>{{ st.text }}</span>
+              <span class="muted">{{ t.flows_total }} flows checked</span>
+              @if (t.last_flow != null) { <span class="muted">last flow {{ t.last_flow | ago }}</span> }
+            </div>
+            <ul class="threat-feeds">
+              @for (r of feedRows(t); track r.name) {
+                <li>
+                  <span>{{ r.name }}</span>
+                  <span class="muted">{{ r.feed.entries }} entries</span>
+                  @if (r.feed.age_hours == null) {
+                    <span class="status tone-warn"><span class="dot" aria-hidden="true"></span>never downloaded</span>
+                  } @else if (feedStale(r.feed.age_hours)) {
+                    <span class="status tone-warn"><span class="dot" aria-hidden="true"></span>updated {{ feedSince(r.feed.age_hours) | ago }}</span>
+                  } @else {
+                    <span class="muted">updated {{ feedSince(r.feed.age_hours) | ago }}</span>
+                  }
+                </li>
+              }
+            </ul>
+            @for (w of t.warnings; track w) {
+              <p class="threat-note"><span class="status tone-warn"><span class="dot" aria-hidden="true"></span>{{ w }}</span></p>
+            }
+          </div>
+        </div>
+      }
     }
 
     <clr-tabs>
@@ -319,12 +383,32 @@ const STATUS_CLASS: Record<string, string> = {
     .items { max-height: 18rem; overflow: auto; font-size: 0.72rem; }
     h5 { margin-top: 1rem; }
     .footer-note { margin-right: auto; opacity: 0.8; }
+    .threat { margin-top: 0.8rem; }
+    .threat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
+    .threat-title { font-weight: 600; }
+    .threat-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; margin: 0.6rem 0; font-size: 0.85rem; }
+    .threat-feeds { list-style: none; margin: 0; padding: 0; font-size: 0.8rem; }
+    .threat-feeds li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.8rem; padding: 0.4rem 0; border-top: 1px solid rgba(27, 42, 50, 0.1); }
+    .threat-note { margin: 0.5rem 0 0; font-size: 0.8rem; }
+    .status { display: inline-flex; align-items: center; gap: 0.4rem; }
+    .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #8a979e; flex: none; }
+    .tone-ok > .dot { background: #2e7d32; }
+    .tone-warn > .dot { background: #b26a00; }
+    .tone-bad > .dot { background: #c62828; }
+    .tone-bad { color: #c62828; font-weight: 500; }
+    body[cds-theme="dark"] .threat-feeds li { border-top-color: rgba(227, 233, 236, 0.1); }
+    body[cds-theme="dark"] .tone-ok > .dot { background: #6cc070; }
+    body[cds-theme="dark"] .tone-warn > .dot { background: #e8b04a; }
+    body[cds-theme="dark"] .tone-bad > .dot { background: #ff7b72; }
+    body[cds-theme="dark"] .tone-bad { color: #ff7b72; }
   `,
 })
 export class SecurityPage implements OnInit {
   /** ?finding=<id> (from an alert's "Open" button) opens that finding. */
   readonly finding = input<string>();
   private api = inject(Api);
+  private http = inject(HttpClient);
+  protected features = inject(FeaturesService);
   private destroyRef = inject(DestroyRef);
   private ticks = refreshTicks();
 
@@ -356,6 +440,7 @@ export class SecurityPage implements OnInit {
   protected modalOpen = false;
   protected pending = signal<{ finding: Finding; proposal: Proposal } | null>(null);
   protected busy = signal(false);
+  protected threats = signal<ThreatStatus | null>(null);
 
   ngOnInit(): void {
     this.ticks.pipe(
@@ -365,6 +450,7 @@ export class SecurityPage implements OnInit {
       this.summary.set(s);
       this.findings.set(f);
       this.loading.set(false);
+      this.loadThreats();
       const want = this.finding();
       if (want && !this.detail) this.detail = f.find((x) => x.id === want) ?? null;
     });
@@ -420,6 +506,44 @@ export class SecurityPage implements OnInit {
   /** Quarantine-type actions are red; fixes (updates) are primary blue. */
   protected isContainment(action: string): boolean {
     return action === 'quarantine' || action === 'wifi-disconnect';
+  }
+
+  private loadThreats(): void {
+    this.http.get<ThreatStatus>('/api/security/threats').subscribe({
+      next: (t) => this.threats.set(t),
+      error: () => this.threats.set(null),
+    });
+  }
+
+  protected refreshFeeds(): void {
+    this.http.post<{ started: boolean }>('/api/security/threats/feeds', {}).subscribe({
+      next: (r) => {
+        this.message.set({ type: 'info', text: r.started ? 'Threat feed refresh started.' : 'Threat feeds are already refreshing.' });
+        this.loadThreats();
+      },
+      error: (e) => this.message.set({ type: 'danger', text: e.error?.detail ?? e.message }),
+    });
+  }
+
+  protected threatState(t: ThreatStatus): { tone: Tone; text: string } {
+    if (t.follower_error) return { tone: 'bad', text: t.follower_error };
+    if (t.last_flow == null) return { tone: 'warn', text: 'No flows yet' };
+    const age = Date.now() / 1000 - t.last_flow;
+    if (age < 300) return { tone: 'ok', text: 'Receiving flows' };
+    return { tone: 'warn', text: `No flows for ${Math.floor(age / 60)} min` };
+  }
+
+  protected feedRows(t: ThreatStatus): { name: string; feed: ThreatFeed }[] {
+    return Object.entries(t.feeds).map(([key, feed]) => ({ name: FEED_NAMES[key] ?? key, feed }));
+  }
+
+  /** Unix seconds of the last feed download, for the ago pipe. */
+  protected feedSince(hours: number | null): number | null {
+    return hours == null ? null : Date.now() / 1000 - hours * 3600;
+  }
+
+  protected feedStale(hours: number | null): boolean {
+    return hours == null || hours > 48;
   }
 
   protected release(kind: string, address: string): void {

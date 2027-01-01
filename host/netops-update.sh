@@ -18,8 +18,8 @@
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.images.yml
 # (add docker-compose.override.yml in the middle if you use one). The script checks this.
 #
-# Weekly, after CI's Monday rebuild: a systemd timer or cron line such as
-#   30 6 * * 2  /opt/netops/host/netops-update.sh >> /var/log/netops-update.log 2>&1
+# Weekly, after CI's Monday rebuild: host/systemd/netops-update.{service,timer} (install steps in
+# docs/SUPPLY-CHAIN.md). The log is in the journal: journalctl -u netops-update.
 set -euo pipefail
 
 COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d"
@@ -138,9 +138,11 @@ for s in "${active[@]}"; do
     python3 -c 'import json,sys; print(json.load(sys.stdin)["digest"])')" || die "$s: cannot resolve $ref"
   pinned="$repo@$digest"
   log "$s: $ref -> $digest"
-  docker run --rm "$COSIGN_IMAGE" verify "$pinned" \
-    --certificate-oidc-issuer "$OIDC_ISSUER" --certificate-identity-regexp "$IDENTITY" >/dev/null \
-    || die "$s: signature check FAILED for $pinned — nothing was changed"
+  if ! out="$(docker run --rm "$COSIGN_IMAGE" verify "$pinned" \
+      --certificate-oidc-issuer "$OIDC_ISSUER" --certificate-identity-regexp "$IDENTITY" 2>&1 >/dev/null)"; then
+    printf '%s\n' "$out" >&2
+    die "$s: signature check FAILED for $pinned — nothing was changed"
+  fi
   log "$s: signature OK"
   new+=("$s=$pinned")
   current="$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q "$s")")"

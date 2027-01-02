@@ -31,10 +31,12 @@ Tests: `backend/tests/test_auth_vault.py` (45 checks); browser E2E with a virtua
 
 ## Phase 2 — Discovery and network map
 
-- [ ] Passive discovery: ARP/DHCP leases, mDNS, SSDP/UPnP, NetBIOS; active: nmap fingerprinting.
-- [x] "New device" alerts and a per-device + network change timeline (feature 10).
-- [ ] Device classification (vendor from MAC OUI, services, mDNS/SSDP types) incl. TV boxes, speakers,
-      cameras.
+- [x] Passive discovery: ARP/DHCP leases, mDNS, SSDP/UPnP (agent in the `discovery` profile); open ports from
+      the nmap scan. Not yet: NetBIOS, nmap OS fingerprinting.
+- [x] "New device" alerts (real time, per MAC, silent baseline on the first run) and a per-device + network
+      change timeline (feature 10).
+- [x] Device classification (full OUI database, mDNS/SSDP types, ports, names) incl. TV boxes, speakers,
+      cameras; confidence with reasons; manual override.
 - [x] Topology from the MikroTik bridge-host + ARP tables → which device is on which physical port.
 - [ ] Topology for more vendors (LLDP/CDP, UniFi, OPNsense APIs).
 - [x] Traffic graph: who talks to whom (router conntrack), internal and external, on the Map page.

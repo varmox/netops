@@ -20,9 +20,8 @@ import time
 
 import asyncssh
 
-from . import inventory, security, settings, vault
+from . import inventory, oui, security, settings, vault
 from .collectors.mikrotik import _ALGS
-from .netmap import OUI
 
 log = logging.getLogger("netops.discovery")
 
@@ -275,9 +274,7 @@ async def _snmp(dev) -> dict[str, str]:
 # ---------------------------------------------------------------- passive enrichment
 
 def _vendor(mac: str | None) -> str | None:
-    if not mac:
-        return None
-    return OUI.get(mac.replace(":", "").replace("-", "").upper()[:6])
+    return oui.vendor(mac) or None
 
 
 async def _passive(dev) -> dict[str, str]:

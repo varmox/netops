@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # netops-update.sh — update the NetOps images on the box, but only to images CI built and signed.
 #
-#   host/netops-update.sh            update web, backend and mktxp if newer signed images exist
+#   host/netops-update.sh            update web, backend, mktxp and discovery if newer signed images exist
 #   host/netops-update.sh --check    only verify and report; change nothing
 #   host/netops-update.sh --rollback go back to the images that ran before the last update
 #
@@ -26,7 +26,7 @@ COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558ae
 OIDC_ISSUER="https://token.actions.githubusercontent.com"
 REPO="${NETOPS_REPO:-varmox/netops}"
 IDENTITY="^https://github\.com/${REPO//./\\.}/\.github/workflows/images\.yml@refs/(heads/master|tags/v.*)\$"
-SERVICES=(web backend mktxp)
+SERVICES=(web backend mktxp discovery)
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 
 DIR="${NETOPS_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"

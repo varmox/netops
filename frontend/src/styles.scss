@@ -152,3 +152,12 @@ body[cds-theme="dark"] {
   .diff-del { color: #ff8a80; }
   .diff-hunk { color: #6ccfff; }
 }
+
+/* Sentence case on buttons (varmox-ui): Clarity uppercases them and widens the tracking by default. */
+.btn,
+.btn-sm,
+.btn-link,
+.alert-action {
+  text-transform: none !important;
+  letter-spacing: normal !important;
+}

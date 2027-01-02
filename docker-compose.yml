@@ -30,7 +30,9 @@ services:
       NETOPS_HOSTNAME: ${NETOPS_HOSTNAME:-netops.lan}
       NETOPS_IP: ${NETOPS_IP:-}
     volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      # The directory, not the file: a single-file bind mount keeps the old inode when the file is replaced (rsync,
+      # git checkout, editors), so nginx would keep serving the old config until the container is recreated.
+      - ./nginx:/etc/nginx/conf.d:ro
       - ./certs:/etc/nginx/certs
     depends_on: [backend, ntfy]
 

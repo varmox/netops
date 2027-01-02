@@ -1,0 +1,25 @@
+---
+# description: Connectivity check: RouterOS resource print (read-only), Linux ansible.builtin.ping
+- name: Reachability
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: "RouterOS: board and uptime (read-only)"
+      community.routeros.command:
+        commands:
+          - /system resource print
+      register: ping_mt
+      check_mode: false
+      changed_when: false
+      when: "'mikrotik' in group_names"
+
+    - name: "RouterOS: show the answer"
+      ansible.builtin.debug:
+        var: ping_mt.stdout_lines
+      when: "'mikrotik' in group_names"
+
+    - name: "Linux: ping"
+      ansible.builtin.ping:
+      check_mode: false
+      when: "'linux' in group_names"

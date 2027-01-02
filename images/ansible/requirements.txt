@@ -1,0 +1,2 @@
+# Pinned: the runner's Ansible. Bump with the collections in requirements.yml, then run the syntax checks in CI.
+ansible-core==2.18.6

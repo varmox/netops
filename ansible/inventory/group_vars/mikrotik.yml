@@ -1,0 +1,23 @@
+# RouterOS over SSH (network_cli). Site values go in config/ansible-vars.yml (passed with -e, so they win).
+# The defaults here are the safe ones; the values in the example file are a starting point, not a recommendation.
+ansible_connection: ansible.netcommon.network_cli
+ansible_network_os: community.routeros.routeros
+
+# Identity (empty = leave it alone)
+mikrotik_identity: ""
+# NTP client servers (empty = leave the NTP client alone)
+mikrotik_ntp_servers: []
+# DNS servers for the router itself (empty = leave them alone)
+mikrotik_dns_servers: []
+# Services switched off when enabled. api and api-ssl are added to this list unless allowed below.
+mikrotik_disable_services:
+  - telnet
+  - ftp
+# add www here only if you don't use WebFig over plain HTTP
+# The RouterOS API (port 8728) and its TLS variant (8729). NetOps' mktxp exporter uses the API: allow it, or it stops.
+mikrotik_allow_api: true
+mikrotik_allow_api_ssl: true
+# ssh strong-crypto (never switched off by this playbook)
+mikrotik_strong_ssh: true
+# Neighbour discovery only on this interface list (empty = leave it alone). The list must exist on the router.
+mikrotik_neighbor_interface_list: ""

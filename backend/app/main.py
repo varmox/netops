@@ -4,12 +4,13 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from . import (alerts, auth, backups, certs, db, discovered, exposure, features, features_api, honeypot, inventory, jobs,
-               lifecycle, metrics, netmap, oui, report, security, security_api, settings, state, threatintel, vault)
+from . import (alerts, auth, backups, certs, configmgmt, db, discovered, exposure, features, features_api, honeypot, hostkeys, inventory,
+               jobs, lifecycle, metrics, netmap, oui, report, security, security_api, settings, shell, state, threatintel,
+               vault)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -35,10 +36,18 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Irrenhaus NetOps", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.include_router(auth.router)
 app.include_router(vault.router)
+app.include_router(configmgmt.router)
 app.include_router(metrics.router)
 app.include_router(security_api.router)
 app.include_router(features_api.router)
 app.include_router(discovered.router)
+app.include_router(hostkeys.router)
+app.include_router(shell.router)
+
+
+@app.websocket("/api/shell/ws")
+async def shell_ws(ws: WebSocket):
+    await shell.handle(ws)
 
 
 # Writes need the X-NetOps header (a cross-site form or image can't set it: CSRF protection on top of the

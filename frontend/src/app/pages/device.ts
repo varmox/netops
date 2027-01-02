@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ClarityModule } from '@clr/angular';
 import { switchMap } from 'rxjs';
+import { HostkeyPanel } from './hostkey-panel';
 import { AlertPref, Api, BackupVersion, Device, DeviceCredentials, Discovery, versionDate } from '../api';
 import { TimelineEvent } from './timeline';
 import { AgoPipe, BytesPipe, StatusLabel, refreshTicks } from '../ui';
@@ -30,7 +31,7 @@ interface Reliability {
 
 @Component({
   selector: 'app-device',
-  imports: [ClarityModule, FormsModule, RouterLink, StatusLabel, AgoPipe, BytesPipe, DatePipe, KeyValuePipe],
+  imports: [ClarityModule, FormsModule, RouterLink, StatusLabel, HostkeyPanel, AgoPipe, BytesPipe, DatePipe, KeyValuePipe],
   template: `
     <a routerLink="/devices" class="muted">← Devices</a>
     @if (device(); as d) {
@@ -180,6 +181,11 @@ interface Reliability {
                   }
                 </clr-stack-view>
               }
+            }
+
+            @if (d.ssh || d.shell || d.ansible) {
+              <h4>SSH host key</h4>
+              <app-hostkey-panel [deviceId]="d.id" [shell]="d.shell" />
             }
 
             <h4>Alerting</h4>

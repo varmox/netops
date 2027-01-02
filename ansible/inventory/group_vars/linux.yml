@@ -1,0 +1,16 @@
+# Debian/Ubuntu hosts over SSH, with sudo for the tasks that change the system.
+ansible_connection: ssh
+ansible_become: true
+ansible_become_method: sudo
+
+# Timezone (Olson name)
+linux_timezone: Etc/UTC
+# chrony time sources (empty = the distribution's defaults stay)
+linux_ntp_servers: []
+# Extra packages, on top of chrony and (when enabled) unattended-upgrades
+linux_packages:
+  - ca-certificates
+  - curl
+linux_unattended_upgrades: true
+# sshd: password logins stay off unless set. The playbook refuses to turn them off for a host it reaches with a password.
+linux_ssh_allow_password: false

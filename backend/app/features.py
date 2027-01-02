@@ -68,6 +68,12 @@ REGISTRY: list[Feature] = [
             "`discovery` compose profile.",
             "watch", default=True, env="DISCOVERY_ENABLED",
             nav={"route": "/devices", "label": "Devices", "icon": "host-group"}),
+    Feature("config", "Configuration management",
+            "Ansible playbooks for devices with an `ansible:` key (RouterOS and Linux baselines). A check changes "
+            "nothing and shows the diff; an apply is a separate, typed confirmation and only touches hosts the check "
+            "reached. Needs the `ansible` compose profile; applies also need ANSIBLE_APPLY=true.",
+            "active", default=False, env="CONFIG_MGMT_ENABLED",
+            nav={"route": "/config", "label": "Config", "icon": "wrench"}),
     Feature("map", "Network map", "Interactive topology: router → port → device, from leases and the router.",
             "view", default=False, nav={"route": "/map", "label": "Map", "icon": "network-globe"}),
     Feature("wifi", "RF optimizer", "Live Wi-Fi radios and clients, channel/width and signal analysis.",

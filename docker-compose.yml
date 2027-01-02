@@ -81,6 +81,10 @@ services:
       THREAT_WORM_HOSTS_PER_MIN: ${THREAT_WORM_HOSTS_PER_MIN:-20}
       THREAT_FANOUT_HOSTS_PER_MIN: ${THREAT_FANOUT_HOSTS_PER_MIN:-1500}
       THREAT_FEED_HOURS: ${THREAT_FEED_HOURS:-24}
+      # Configuration management (feature "config", profile ansible): the runner's socket, and whether applies are allowed.
+      # Both sides must say true for an apply: the backend checks here, the runner checks its own copy.
+      ANSIBLE_SOCKET: /data/ansible/sock/runner.sock
+      ANSIBLE_APPLY: ${ANSIBLE_APPLY:-false}
     volumes:
       - ./config:/config:ro
       - ./secrets:/secrets:ro
@@ -225,6 +229,30 @@ services:
       DISCOVERY_OUT: /out/passive.json
     volumes:
       - ./data/discovery:/out
+
+  # Configuration management: Ansible checks and (when ANSIBLE_APPLY=true on both sides) applies, run by the runner
+  # in images/ansible. Start with: docker compose --profile ansible up -d. Create ./data/ansible/{sock,runs} owned by
+  # uid 10001 first (the runner and the backend run as that uid). The runner has no Docker socket and no host access:
+  # it reaches the devices over SSH from its own bridge network, with the repo's ansible/ tree and config/ read-only.
+  ansible:
+    <<: [*restart, *hardened]
+    profiles: [ansible]
+    image: ${NETOPS_ANSIBLE_IMAGE:-ghcr.io/varmox/netops-ansible:latest}
+    build: ./images/ansible
+    user: "10001:10001"
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /run/scratch:size=16m,mode=0700,uid=10001,gid=10001,noexec,nosuid   # per-job keys and known_hosts, RAM only
+    environment:
+      TZ: ${TZ:-UTC}
+      ANSIBLE_APPLY: ${ANSIBLE_APPLY:-false}
+      ANSIBLE_JOB_TIMEOUT: ${ANSIBLE_JOB_TIMEOUT:-900}
+    volumes:
+      - ./ansible:/ansible:ro
+      - ./config:/config:ro
+      - ./data/ansible/sock:/run/netops-ansible
+      - ./data/ansible/runs:/runs
 
   # Lab Linux host to try the SSH-update and Trivy providers (docker compose --profile lab up -d).
   # It talks to this machine's Docker through the socket, so Trivy scans the images running here.

@@ -18,6 +18,8 @@ __pycache__/
 
 # Local inventory (copy of config/devices.example.yml)
 config/devices.yml
+# Site values for the Ansible playbooks (copy of config/ansible-vars.example.yml)
+config/ansible-vars.yml
 
 # Old local Harbor install (no longer used; holds its own passwords): never commit
 harbor/

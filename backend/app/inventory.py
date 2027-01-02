@@ -26,6 +26,8 @@ class Device:
     alert: bool | None = None                   # page on down/degraded? None = only infrastructure (protected)
     ssh: dict[str, Any] | None = None           # linux hosts: {user, key, port}
     docker: bool = False                        # linux hosts: scan running container images with Trivy
+    shell: bool = False                         # web shell (admins) over ssh: user/port/key_vault, pinned host key
+    ansible: Any = None                         # config management: true, or {groups: [...], vars: {...}}
     managed: bool = False                        # added/edited in the UI (lives in the /data store, not devices.yml)
 
     @property
@@ -53,7 +55,15 @@ class Device:
             "alert_default": self.alert_default,
             "alert_overridden": self.id in _alert_overrides(),
             "ssh": {k: v for k, v in (self.ssh or {}).items() if k in ("user", "port")} or None,
+            "shell": self.shell,
+            "ansible": self.ansible_groups() if self.ansible else None,
         }
+
+    def ansible_groups(self) -> list[str]:
+        """Inventory groups: the device type (mikrotik, linux, ...) plus any extra `ansible.groups`."""
+        extra = self.ansible.get("groups") if isinstance(self.ansible, dict) else None
+        groups = [self.type] + [g for g in (extra or []) if isinstance(g, str) and _GROUP_RE.match(g)]
+        return list(dict.fromkeys(groups))
 
 
 def _normalize_check(c: Any) -> dict[str, Any]:
@@ -140,10 +150,11 @@ def set_alert(device_id: str, on: bool | None) -> None:
 # comments stay pristine, and so this works with a read-only config mount. {id: {device fields...}}.
 _MANAGED = settings.DATA_DIR / "devices_managed.json"
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_GROUP_RE = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 # What a managed device may set. ssh/backup are allowed but sanitized to connection settings only — a raw
 # secret never lands in the store; credentials live in the vault, referenced by *_vault.
 _MANAGED_FIELDS = ("id", "name", "type", "host", "role", "notes", "checks", "protected", "alert",
-                   "links", "facts", "ssh", "backup")
+                   "links", "facts", "ssh", "backup", "shell", "ansible")
 _SSH_SAFE = ("user", "port", "key_vault")
 _BACKUP_SAFE = ("method", "user", "key_vault", "password_vault", "binary", "redact", "scheme", "port")
 
@@ -193,6 +204,13 @@ def save_device(spec: dict, creating: bool) -> "Device":
         clean["ssh"] = _sanitize(clean["ssh"], _SSH_SAFE)
     if "backup" in clean:
         clean["backup"] = _sanitize(clean["backup"], _BACKUP_SAFE)
+    if "shell" in clean:
+        clean["shell"] = bool(clean["shell"])
+    if "ansible" in clean:                          # groups only from the UI; host vars stay in devices.yml
+        a = clean["ansible"]
+        groups = a.get("groups") if isinstance(a, dict) else None
+        clean["ansible"] = ({"groups": [g for g in groups if isinstance(g, str) and _GROUP_RE.match(g)]}
+                            if isinstance(groups, list) else True) if a else None
     clean = {k: v for k, v in clean.items() if v is not None}
     managed[dev_id] = clean
     _write_managed(managed)

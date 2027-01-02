@@ -26,7 +26,7 @@ COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558ae
 OIDC_ISSUER="https://token.actions.githubusercontent.com"
 REPO="${NETOPS_REPO:-varmox/netops}"
 IDENTITY="^https://github\.com/${REPO//./\\.}/\.github/workflows/images\.yml@refs/(heads/master|tags/v.*)\$"
-SERVICES=(web backend mktxp discovery)
+SERVICES=(web backend mktxp discovery ansible)
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 
 DIR="${NETOPS_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
@@ -53,15 +53,18 @@ base_image() {
     python3 -c 'import json,sys; print(json.load(sys.stdin)["services"][sys.argv[1]]["image"])' "$1"
 }
 
-# Services of ours that are part of the running stack (mktxp only with its profile).
+# Services of ours that are part of the stack: in the effective config, i.e. their compose profile is active
+# (COMPOSE_PROFILES). A service whose profile was just enabled counts too, so it starts on a pinned image.
 active_services() {
-  local running
-  running=" $(docker compose ps --services --status running | tr '\n' ' ') "
+  local stack
+  stack=" $(docker compose config --services 2>/dev/null | tr '\n' ' ') "
   for s in "${SERVICES[@]}"; do
-    [[ "$running" == *" $s "* ]] && echo "$s"
+    [[ "$stack" == *" $s "* ]] && echo "$s"
   done
   return 0
 }
+
+container_of() { docker compose ps -q "$1" 2>/dev/null | head -n1; }
 
 write_pins() {   # write_pins <file> <service=image>...
   local out="$1"; shift
@@ -114,16 +117,17 @@ restart_with() {   # restart_with <pinfile-content-as-args>...
 }
 
 mapfile -t active < <(active_services)
-(( ${#active[@]} )) || die "none of ${SERVICES[*]} is running here"
+(( ${#active[@]} )) || die "none of ${SERVICES[*]} is part of the stack here"
 
 if [[ "$mode" == rollback ]]; then
   pins=()
   for s in "${active[@]}"; do
-    docker image inspect "local/netops-$s:rollback" >/dev/null 2>&1 || die "no rollback image for $s"
+    docker image inspect "local/netops-$s:rollback" >/dev/null 2>&1 || { log "$s: no rollback image, left as is"; continue; }
     pins+=("$s=local/netops-$s:rollback")
   done
+  (( ${#pins[@]} )) || die "no rollback images"
   restart_with "${pins[@]}"
-  healthy "${active[@]}" || die "rollback images are not healthy either"
+  healthy "${pins[@]%%=*}" || die "rollback images are not healthy either"
   log "rolled back"
   exit 0
 fi
@@ -145,7 +149,8 @@ for s in "${active[@]}"; do
   fi
   log "$s: signature OK"
   new+=("$s=$pinned")
-  current="$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -q "$s")")"
+  cid="$(container_of "$s")"
+  current="$([[ -n "$cid" ]] && docker inspect -f '{{.Config.Image}}' "$cid" || true)"
   [[ "$current" == "$pinned" ]] || changed+=("$s")
 done
 
@@ -157,7 +162,9 @@ log "newer signed images for: ${changed[*]}"
 # 3: remember what runs now, then switch.
 rollback=()
 for s in "${active[@]}"; do
-  docker tag "$(docker inspect -f '{{.Image}}' "$(docker compose ps -q "$s")")" "local/netops-$s:rollback"
+  cid="$(container_of "$s")"
+  [[ -n "$cid" ]] || continue                    # not started yet: nothing to roll back to
+  docker tag "$(docker inspect -f '{{.Image}}' "$cid")" "local/netops-$s:rollback"
   rollback+=("$s=local/netops-$s:rollback")
 done
 for kv in "${new[@]}"; do docker pull -q "${kv#*=}" >/dev/null; done
@@ -170,5 +177,5 @@ if healthy "${active[@]}"; then
 fi
 log "new images are not healthy — rolling back"
 restart_with "${rollback[@]}"
-healthy "${active[@]}" || die "rollback is not healthy either: check 'docker compose logs'"
+healthy "${rollback[@]%%=*}" || die "rollback is not healthy either: check 'docker compose logs'"
 die "update failed and was rolled back"

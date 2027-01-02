@@ -1,0 +1,58 @@
+---
+# description: RouterOS baseline: identity, NTP, DNS, insecure services off, strong SSH, neighbour discovery on one list
+#
+# Check mode writes nothing, by construction:
+#   1. the read commands run with check_mode false (they only read);
+#   2. the plan is a pure filter over their output (filter_plugins/netops_routeros.py);
+#   3. the one task that writes is skipped in check mode (`not ansible_check_mode`).
+# In check mode the changes show up as "changed" with the commands that would run in the log.
+- name: RouterOS baseline
+  hosts: mikrotik
+  gather_facts: false
+  vars:
+    mt_services_off: >-
+      {{ mikrotik_disable_services
+         + ([] if mikrotik_allow_api | bool else ['api'])
+         + ([] if mikrotik_allow_api_ssl | bool else ['api-ssl']) }}
+    mt_want:
+      identity: "{{ mikrotik_identity }}"
+      ntp_servers: "{{ mikrotik_ntp_servers }}"
+      dns_servers: "{{ mikrotik_dns_servers }}"
+      services_off: "{{ mt_services_off }}"
+      strong_ssh: "{{ mikrotik_strong_ssh | bool }}"
+      neighbor_list: "{{ mikrotik_neighbor_interface_list }}"
+
+  tasks:
+    - name: Read the current state (read-only commands, also in check mode)
+      community.routeros.command:
+        commands:
+          # `get` alone prints nothing on the RouterOS CLI: :put prints the value (lists are ;-separated)
+          - ":put [/system identity get name]"
+          - ":put [/system ntp client get enabled]"
+          - ":put [/system ntp client get servers]"
+          - ":put [/ip dns get servers]"
+          - /ip service print terse
+          - ":put [/ip ssh get strong-crypto]"
+          - ":put [/ip neighbor discovery-settings get discover-interface-list]"
+      register: mt_now
+      check_mode: false
+      changed_when: false
+
+    - name: Work out the commands that would change the router (no router access)
+      ansible.builtin.set_fact:
+        mt_cmds: "{{ mt_now.stdout | netops_routeros_plan(mt_want) }}"
+
+    - name: Show the commands that would run
+      ansible.builtin.debug:
+        var: mt_cmds
+      when: mt_cmds | length > 0
+
+    - name: Report the change (also in check mode, where the write below is skipped)
+      ansible.builtin.set_fact:
+        mt_changed: true
+      changed_when: mt_cmds | length > 0
+
+    - name: Write the changes (never in check mode)
+      community.routeros.command:
+        commands: "{{ mt_cmds }}"
+      when: not ansible_check_mode and mt_cmds | length > 0

@@ -6,7 +6,7 @@ import {
   clockIcon, cogIcon, dashboardIcon, devicesIcon, displayIcon, dotCircleIcon, downloadIcon,
   errorStandardIcon, exclamationCircleIcon, fileIcon, filterGridIcon, historyIcon, homeIcon, hostIcon, hourglassIcon,
   inboxIcon, infoStandardIcon, keyIcon, lineChartIcon,
-  lockIcon, logoutIcon, mobileIcon, plusIcon, unlockIcon, moonIcon, networkGlobeIcon, popOutIcon, radarIcon, refreshIcon,
+  lockIcon, logoutIcon, mobileIcon, plusIcon, unlockIcon, wrenchIcon, moonIcon, networkGlobeIcon, popOutIcon, radarIcon, refreshIcon,
   routerIcon, shieldIcon, successStandardIcon, sunIcon, switchIcon,
   unknownStatusIcon, userIcon, videoCameraIcon, volumeUpIcon, warningStandardIcon, wifiIcon, worldIcon,
 } from '@clr/angular';
@@ -22,7 +22,7 @@ ClarityIcons.addIcons(
   angleIcon, backupIcon, bellIcon, blockIcon, bugIcon, certificateIcon, checkCircleIcon, clockIcon, cogIcon, dashboardIcon,
   devicesIcon, displayIcon, dotCircleIcon, downloadIcon, errorStandardIcon, exclamationCircleIcon, fileIcon, filterGridIcon,
   historyIcon, homeIcon, hostIcon, hourglassIcon, inboxIcon, infoStandardIcon, keyIcon, lineChartIcon, lockIcon, logoutIcon,
-  mobileIcon, moonIcon, networkGlobeIcon, plusIcon, unlockIcon,
+  mobileIcon, moonIcon, networkGlobeIcon, plusIcon, unlockIcon, wrenchIcon,
   popOutIcon, radarIcon, refreshIcon, routerIcon, shieldIcon, successStandardIcon, sunIcon, switchIcon, unknownStatusIcon, userIcon,
   videoCameraIcon, volumeUpIcon, warningStandardIcon, wifiIcon, worldIcon,
 );

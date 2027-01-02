@@ -51,8 +51,13 @@
                 "input": "public"
               }
             ],
+            "allowedCommonJsDependencies": [
+              "@xterm/xterm",
+              "@xterm/addon-fit"
+            ],
             "styles": [
               "node_modules/@clr/ui/clr-ui.min.css",
+              "node_modules/@xterm/xterm/css/xterm.css",
               "src/styles.scss"
             ]
           },

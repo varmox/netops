@@ -1,0 +1,32 @@
+# Site values for the Ansible playbooks (ansible/playbooks). Copy to config/ansible-vars.yml (git-ignored).
+# The runner passes that file with -e when it exists, so these values override the defaults in
+# ansible/inventory/group_vars/. Nothing here is a secret: passwords and keys live in the vault and reach
+# Ansible per job, never in a file.
+#
+# The addresses and names below are examples. Replace them with your own.
+
+# --- RouterOS (group mikrotik, mikrotik_baseline.yml) -----------------------------------------------------------
+mikrotik_identity: router-main              # empty string = leave the identity alone
+mikrotik_ntp_servers:                       # empty list = leave the NTP client alone
+  - ntp.example.net
+mikrotik_dns_servers:                       # the router's own resolvers; empty list = leave them alone
+  - 192.168.1.10                            # e.g. the NetOps host, when the dns profile runs there
+# Services switched off when enabled. api and api-ssl are added unless allowed below.
+mikrotik_disable_services:
+  - telnet
+  - ftp
+  # - www        # only if you never use WebFig over plain HTTP
+# NetOps' mktxp exporter reads the RouterOS API (port 8728). Keep the API on, or the exporter stops.
+mikrotik_allow_api: true
+mikrotik_allow_api_ssl: false
+mikrotik_strong_ssh: true
+# The interface list that neighbour discovery may use (must exist on the router). Empty = leave it alone.
+mikrotik_neighbor_interface_list: LAN
+
+# --- Linux hosts (group linux, linux_baseline.yml) ---------------------------------------------------------------
+linux_timezone: Europe/Zurich
+linux_ntp_servers: []                       # e.g. [192.168.1.1]; empty = the distribution's defaults
+linux_unattended_upgrades: true
+# Keep false once every host is reached with a key. The playbook refuses to turn password logins off for a host
+# it reaches with a password.
+linux_ssh_allow_password: false

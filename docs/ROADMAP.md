@@ -45,6 +45,9 @@ Tests: `backend/tests/test_auth_vault.py` (45 checks); browser E2E with a virtua
 ## Phase 3 — Device drivers
 
 - [ ] Per-device credentials from the vault, set after discovery.
+- [x] Web shell (xterm.js, admins, audited) and pinned SSH host keys for every new SSH connection.
+- [x] Ansible configuration management: runner container, check → confirmed apply, RouterOS and Linux baselines.
+- [ ] Pin host keys for the older collectors (backups, discovery, remediation still connect without host-key checking).
 - [ ] Drivers: Linux (SSH), Windows (WinRM/OpenSSH, winget/Windows Update), OPNsense (API),
       pfSense (SSH/API), UniFi (controller API), MikroTik (SSH/API), Zyxel (web API), generic
       BusyBox/embedded (SSH, read-only checks).

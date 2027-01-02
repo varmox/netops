@@ -1,0 +1,10 @@
+# Collections the playbooks use (installed into /usr/share/ansible/collections at image build time).
+collections:
+  - name: community.routeros
+    version: 3.0.0
+  - name: ansible.netcommon
+    version: 7.1.0
+  - name: community.general
+    version: 10.0.0
+  - name: ansible.posix
+    version: 1.6.2

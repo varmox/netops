@@ -193,6 +193,45 @@ game console, wearable), a confidence and the reasons behind it. You can set the
   - `POST /api/discovery/oui/refresh`
   - `PUT /api/discovery/devices/{mac}/category` with `{"category": "tv"}`, or `null` for automatic
 
+## Web shell and configuration management (phase 3)
+
+Both use the device's `ssh:` settings (`user`, `port`, `key_vault` = an ssh-key secret in the vault) and only
+connect to hosts whose **SSH host key is pinned** (device page → SSH host key: read it, compare the fingerprint
+with the device's own, pin it; the backend scans again and stores it only if it still matches). No
+trust-on-first-use.
+
+```yaml
+  - id: router
+    type: mikrotik
+    host: 192.168.1.1
+    ssh: {user: netops-admin, key_vault: router-admin-key}
+    shell: true            # web shell for admins
+    ansible: true          # or {groups: [extra_group], vars: {...}}
+```
+
+**Web shell** (`/devices/<id>/shell`): xterm.js ⇄ WebSocket ⇄ asyncssh in the backend. Admins only; a one-time
+ticket (30 s) bound to the session, Origin must match the host, every start/end/refusal in the audit log, idle
+(`SHELL_IDLE_MINUTES`, 15) and maximum (`SHELL_MAX_MINUTES`, 120) session time.
+
+**Configuration management** (`/config`, feature `config`): Ansible runs in its own container (compose profile
+`ansible`, image `netops-ansible`, signed like the others). The backend never runs Ansible or Docker: it validates a
+job, adds the credentials from the vault and hands it to the runner over a unix socket
+(`data/ansible/sock/runner.sock`). Keys and known_hosts exist only in a per-job tmpfs directory that is deleted
+afterwards. Inventory: devices with an `ansible:` key, grouped by `type` plus `ansible.groups`. Playbooks in
+`ansible/playbooks/`: `ping`, `mikrotik_baseline` (identity, NTP, DNS, insecure services off, strong SSH, neighbour
+discovery list; reads the state, plans the commands, writes only outside check mode), `linux_baseline`
+(timezone, chrony, unattended upgrades, validated sshd hardening). Site values: `config/ansible-vars.yml`
+(example in `config/ansible-vars.example.yml`).
+
+- A **check** (`--check --diff`) changes nothing and shows per host what would change.
+- An **apply** needs `ANSIBLE_APPLY=true` (backend and runner), a finished check of the same playbook by the same
+  session at most 15 minutes old, the playbook name typed to confirm, and only targets hosts that check reached and
+  found changes on. Every apply is followed by a new check; a failed apply sends an alert.
+
+Setup on the host: `sudo install -d -o 10001 -g 10001 data/ansible/sock data/ansible/runs`, add `ansible` to
+`COMPOSE_PROFILES`, copy and edit `config/ansible-vars.yml`, then `host/netops-update.sh`. The SSH user needs write
+rights on the device for applies (the backup user is read-only on purpose).
+
 ## Network map (phase 2)
 An interactive topology on the Map page: **router → physical port → device**, with an Internet node.
 Built, most-authoritative first, from the inventory, the MikroTik's DHCP leases (via mktxp in Prometheus,

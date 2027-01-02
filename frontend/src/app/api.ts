@@ -56,6 +56,9 @@ export interface Device {
   alert_default: boolean;
   alert_overridden: boolean;
   managed: boolean;
+  ssh: { user?: string; port?: number } | null;
+  shell: boolean;
+  ansible: string[] | null;
 }
 
 /** The editable fields of a UI-managed device (POST /api/devices, PUT /api/devices/:id). */

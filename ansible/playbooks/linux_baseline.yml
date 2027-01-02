@@ -1,0 +1,80 @@
+---
+# description: Debian/Ubuntu baseline: timezone, chrony, unattended upgrades, sshd hardening (validated), base packages
+- name: Linux baseline
+  hosts: linux
+  gather_facts: true
+
+  tasks:
+    - name: Timezone
+      community.general.timezone:
+        name: "{{ linux_timezone }}"
+
+    - name: Packages (Debian family; other families are not handled here)
+      ansible.builtin.apt:
+        name: "{{ linux_packages + ['chrony'] + (['unattended-upgrades'] if linux_unattended_upgrades | bool else []) }}"
+        state: present
+        update_cache: "{{ not ansible_check_mode }}"
+        cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+    - name: "chrony: site time sources (only when some are set)"
+      ansible.builtin.copy:
+        dest: /etc/chrony/sources.d/netops.sources
+        mode: "0644"
+        content: |
+          # Managed by NetOps (ansible/playbooks/linux_baseline.yml)
+          {% for s in linux_ntp_servers %}
+          server {{ s }} iburst
+          {% endfor %}
+      when: linux_ntp_servers | length > 0
+      notify: restart chrony
+
+    - name: "chrony: running and enabled"
+      ansible.builtin.service:
+        name: chrony
+        state: started
+        enabled: true
+      when: ansible_os_family == "Debian"
+
+    - name: "unattended-upgrades: periodic settings"
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        mode: "0644"
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+      when: linux_unattended_upgrades | bool and ansible_os_family == "Debian"
+
+    - name: Refuse to turn off password logins for a host reached with a password
+      ansible.builtin.assert:
+        that:
+          - ansible_password is not defined
+        fail_msg: "Key login is needed before password logins are switched off"
+        quiet: true
+      when: not (linux_ssh_allow_password | bool)
+
+    - name: "sshd: hardening drop-in (sshd -t checks it before it is put in place)"
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/90-netops.conf
+        mode: "0644"
+        validate: /usr/sbin/sshd -t -f %s
+        content: |
+          # Managed by NetOps (ansible/playbooks/linux_baseline.yml). Change the variables, not this file.
+          PermitRootLogin no
+          PasswordAuthentication {{ 'yes' if linux_ssh_allow_password | bool else 'no' }}
+          KbdInteractiveAuthentication no
+          PubkeyAuthentication yes
+          MaxAuthTries 3
+          X11Forwarding no
+      notify: reload sshd
+
+  handlers:
+    - name: reload sshd
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded
+
+    - name: restart chrony
+      ansible.builtin.service:
+        name: chrony
+        state: restarted

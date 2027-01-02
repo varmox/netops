@@ -38,7 +38,9 @@ const STATE: Record<State, { tone: string; text: string }> = {
     @if (error(); as e) {
       <clr-alert clrAlertType="danger" [clrAlertClosable]="false"><clr-alert-item><span class="alert-text">{{ e }}</span></clr-alert-item></clr-alert>
     }
-    <div class="term" #term></div>
+    <!-- The padding sits on the frame: xterm's fit addon measures the terminal's parent without subtracting the
+         parent's padding, so padding on that element made it size one row/column too many and clipped the prompt. -->
+    <div class="term-frame"><div class="term" #term></div></div>
   `,
   styles: `
     .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
@@ -47,8 +49,10 @@ const STATE: Record<State, { tone: string; text: string }> = {
     .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #8a979e; flex: none; }
     .tone-ok > .dot { background: #2e7d32; }
     body[cds-theme="dark"] .tone-ok > .dot { background: #6cc070; }
-    .term { width: 100%; height: calc(100vh - 260px); min-height: 320px; border-radius: 8px; overflow: hidden;
-      border: 1px solid var(--clr-color-neutral-300, #d5dbde); background: #0f1a20; padding: 8px; box-sizing: border-box; }
+    .term-frame { height: calc(100vh - 260px); min-height: 320px; border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--clr-color-neutral-300, #d5dbde); background: #0f1a20; padding: 8px 4px 8px 12px;
+      box-sizing: border-box; }
+    .term { width: 100%; height: 100%; }
   `,
 })
 export class ShellPage implements AfterViewInit, OnDestroy {
